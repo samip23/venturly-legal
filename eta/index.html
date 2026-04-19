@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Live ETA — Venturly</title>
+<meta name="description" content="Follow along live as someone moves through their Venturly day plan." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E📍%3C/text%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #0A0A0F;
+    --surface: #14141C;
+    --surface-border: #23232E;
+    --fg: #F5F5F7;
+    --muted: #9A9AA8;
+    --tertiary: #6B6B78;
+    --accent: #F97066;
+    --primary: #7C6BF0;
+    --success: #22C55E;
+    --radius: 16px;
+    --max: 520px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  main { max-width: var(--max); margin: 0 auto; padding: 24px 20px 96px; }
+  .brand {
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: center;
+    margin-bottom: 32px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 16px;
+  }
+  .pulse {
+    display: inline-block;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--success);
+    margin-right: 8px;
+    box-shadow: 0 0 0 rgba(34,197,94, 0.6);
+    animation: pulse 1.8s infinite;
+    vertical-align: middle;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(34,197,94, 0.5); }
+    70% { box-shadow: 0 0 0 12px rgba(34,197,94, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34,197,94, 0); }
+  }
+  .status-line { color: var(--muted); font-size: 13px; margin-bottom: 24px; text-align: center; }
+  h1 { margin: 0 0 4px; font-size: 28px; line-height: 1.2; }
+  h2 { margin: 0 0 12px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; }
+  .stop { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+  .stop:last-child { margin-bottom: 0; }
+  .stop-dot {
+    width: 28px; height: 28px; border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; flex-shrink: 0; margin-top: 2px;
+  }
+  .stop-dot.current { background: var(--accent); color: #fff; }
+  .stop-dot.next    { background: var(--primary); color: #fff; }
+  .stop-dot.past    { background: var(--surface-border); color: var(--tertiary); }
+  .stop-body { flex: 1; min-width: 0; }
+  .stop-time { font-size: 12px; color: var(--tertiary); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 2px; }
+  .stop-name { font-weight: 600; font-size: 17px; margin-bottom: 2px; }
+  .stop-past .stop-name { color: var(--tertiary); text-decoration: line-through; }
+  .stop-meta { font-size: 13px; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  footer { text-align: center; color: var(--tertiary); font-size: 12px; margin-top: 40px; }
+  footer a { color: var(--primary); text-decoration: none; }
+  .state {
+    text-align: center;
+    padding: 64px 16px;
+    color: var(--muted);
+  }
+  .state-emoji { font-size: 48px; margin-bottom: 16px; }
+  .state-title { color: var(--fg); font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+  .state-body { font-size: 14px; line-height: 1.5; }
+  .updated {
+    font-size: 11px;
+    color: var(--tertiary);
+    text-align: center;
+    margin-top: 24px;
+    letter-spacing: 0.02em;
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">Venturly · Live</div>
+  <div id="root">
+    <div class="state">
+      <div class="state-emoji">📍</div>
+      <div class="state-title">Loading…</div>
+      <div class="state-body">Fetching live session.</div>
+    </div>
+  </div>
+  <footer>
+    <a href="/">venturly · privacy</a>
+  </footer>
+</main>
+
+<!-- Supabase JS client (UMD build, no build step) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  // ============================================================
+  // CONFIGURATION — replace the two placeholders below with your
+  // Supabase project's URL and anon key (same values used by the
+  // mobile app's EXPO_PUBLIC_SUPABASE_URL / _ANON_KEY). Both are
+  // safe to commit — the anon key is public by design and RLS
+  // enforces access.
+  // ============================================================
+  const SUPABASE_URL = 'YOUR_SUPABASE_URL_HERE';
+  const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY_HERE';
+
+  const root = document.getElementById('root');
+
+  function stateView({ emoji, title, body }) {
+    return `
+      <div class="state">
+        <div class="state-emoji">${emoji}</div>
+        <div class="state-title">${title}</div>
+        <div class="state-body">${body}</div>
+      </div>
+    `;
+  }
+
+  function fmtTime(hhmm) {
+    // "14:30" -> "2:30 PM"
+    if (!hhmm) return '';
+    const [h, m] = hhmm.split(':').map(Number);
+    const period = h >= 12 ? 'PM' : 'AM';
+    const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+    return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+  }
+
+  function fmtRelative(iso) {
+    const then = new Date(iso).getTime();
+    const diff = Math.max(0, Date.now() - then);
+    const secs = Math.floor(diff / 1000);
+    if (secs < 30) return 'just now';
+    if (secs < 90) return 'a minute ago';
+    const mins = Math.floor(secs / 60);
+    if (mins < 60) return `${mins} min ago`;
+    const hrs = Math.floor(mins / 60);
+    return `${hrs} hr ago`;
+  }
+
+  function render(session) {
+    const payload = Array.isArray(session.plans) ? session.plans[0] : null;
+    if (!payload || !payload.plan) {
+      root.innerHTML = stateView({
+        emoji: '🤔',
+        title: 'No plan found',
+        body: 'The shared session is malformed. Ask the sender to restart.',
+      });
+      return;
+    }
+    const { plan, currentStopIndex, updatedAt, sharerName } = payload;
+    const stops = plan.stops || [];
+    const current = stops[currentStopIndex];
+    const next = stops[currentStopIndex + 1];
+    const past = stops.slice(0, currentStopIndex);
+    const later = stops.slice(currentStopIndex + 2);
+
+    root.innerHTML = `
+      <div class="status-line">
+        <span class="pulse"></span>
+        ${sharerName ? escapeHtml(sharerName) + ' is' : 'Someone is'} live on Venturly
+      </div>
+
+      ${current ? `
+        <div class="card">
+          <h2>At Right Now</h2>
+          <div class="stop">
+            <div class="stop-dot current">🎯</div>
+            <div class="stop-body">
+              <div class="stop-time">${escapeHtml(fmtTime(current.startTime))}</div>
+              <div class="stop-name">${escapeHtml(current.place.name)}</div>
+              ${current.place.address ? `<div class="stop-meta">${escapeHtml(current.place.address)}</div>` : ''}
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
+      ${next ? `
+        <div class="card">
+          <h2>Up Next</h2>
+          <div class="stop">
+            <div class="stop-dot next">→</div>
+            <div class="stop-body">
+              <div class="stop-time">${escapeHtml(fmtTime(next.startTime))}</div>
+              <div class="stop-name">${escapeHtml(next.place.name)}</div>
+              <div class="stop-meta">${next.travelTimeFromPrev ? `${next.travelTimeFromPrev} min travel · ` : ''}${next.place.address ? escapeHtml(next.place.address) : ''}</div>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
+      ${(past.length > 0 || later.length > 0) ? `
+        <div class="card">
+          <h2>Day Plan</h2>
+          ${past.map(s => `
+            <div class="stop stop-past">
+              <div class="stop-dot past">✓</div>
+              <div class="stop-body">
+                <div class="stop-time">${escapeHtml(fmtTime(s.startTime))}</div>
+                <div class="stop-name">${escapeHtml(s.place.name)}</div>
+              </div>
+            </div>
+          `).join('')}
+          ${later.map(s => `
+            <div class="stop">
+              <div class="stop-dot past">•</div>
+              <div class="stop-body">
+                <div class="stop-time">${escapeHtml(fmtTime(s.startTime))}</div>
+                <div class="stop-name">${escapeHtml(s.place.name)}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      <div class="updated">Updated ${fmtRelative(updatedAt)}</div>
+    `;
+  }
+
+  function escapeHtml(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  async function main() {
+    const params = new URLSearchParams(window.location.search);
+    const code = (params.get('code') || '').trim();
+    if (!code) {
+      root.innerHTML = stateView({
+        emoji: '❓',
+        title: 'No session code',
+        body: 'This link is missing a session code. Ask the sender for a new link.',
+      });
+      return;
+    }
+
+    if (SUPABASE_URL.startsWith('YOUR_') || SUPABASE_ANON_KEY.startsWith('YOUR_')) {
+      root.innerHTML = stateView({
+        emoji: '⚙️',
+        title: 'Viewer not configured',
+        body: 'This deployment needs Supabase credentials. Edit the SUPABASE_URL and SUPABASE_ANON_KEY constants in eta/index.html and redeploy.',
+      });
+      return;
+    }
+
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false },
+    });
+
+    async function fetchSession() {
+      const { data, error } = await client
+        .from('sessions')
+        .select('id, kind, plans, expires_at')
+        .eq('id', code)
+        .eq('kind', 'eta')
+        .single();
+      if (error || !data) {
+        root.innerHTML = stateView({
+          emoji: '🔒',
+          title: 'Session ended',
+          body: "This live session has ended or the link has expired. Ask the sender for a new one.",
+        });
+        return null;
+      }
+      if (data.expires_at && new Date(data.expires_at) < new Date()) {
+        root.innerHTML = stateView({
+          emoji: '⏱',
+          title: 'Link expired',
+          body: 'This live sharing session has expired (links last 4 hours by default).',
+        });
+        return null;
+      }
+      render(data);
+      return data;
+    }
+
+    await fetchSession();
+
+    // Subscribe to realtime updates and deletes on this session row. The
+    // base schema has the sessions table added to supabase_realtime, so
+    // this "just works" without extra setup.
+    client
+      .channel('eta:' + code)
+      .on('postgres_changes',
+          { event: 'UPDATE', schema: 'public', table: 'sessions', filter: 'id=eq.' + code },
+          (payload) => render(payload.new))
+      .on('postgres_changes',
+          { event: 'DELETE', schema: 'public', table: 'sessions', filter: 'id=eq.' + code },
+          () => {
+            root.innerHTML = stateView({
+              emoji: '👋',
+              title: 'Sharing stopped',
+              body: 'The sender ended this live session.',
+            });
+          })
+      .subscribe();
+
+    // Also refresh periodically as a belt-and-suspenders fallback for
+    // clients where websockets get blocked by a corporate network.
+    setInterval(fetchSession, 45_000);
+  }
+
+  main().catch((err) => {
+    console.error(err);
+    root.innerHTML = stateView({
+      emoji: '⚠️',
+      title: 'Something went wrong',
+      body: "We couldn't load this live session. Check your connection and refresh.",
+    });
+  });
+</script>
+</body>
+</html>
